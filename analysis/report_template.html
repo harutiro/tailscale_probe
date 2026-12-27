@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TailscaleProbe __DATE__</title>
+<style>
+  :root {
+    --bg: #fafaf8; --panel: #ffffff; --fg: #1f1f1d; --muted: #6b6b66; --line: #e4e3de;
+    --grid: #ecebe6; --axis: #c9c8c2; --band: #8a8a84; --c0: #2f6fbd; --c1: #d9622b; --both: #55544f; --bad: #c62828;
+    --tip-bg: #ffffff; --tip-shadow: 0 4px 16px rgba(0,0,0,.12);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #1b1b1a; --panel: #242422; --fg: #ecebe6; --muted: #a3a29c; --line: #3a3936;
+      --grid: #32312e; --axis: #55544f; --band: #9a9a94; --c0: #6ea4e8; --c1: #f08a55; --both: #c9c8c2; --bad: #ef6b6b;
+      --tip-bg: #2c2c2a; --tip-shadow: 0 4px 16px rgba(0,0,0,.5);
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font-family: system-ui, -apple-system, "Hiragino Sans", "Noto Sans JP", sans-serif; line-height: 1.6; }
+  main { max-width: 1100px; margin: 0 auto; padding: 24px 16px 48px; display: flex; flex-direction: column; gap: 20px; }
+  h1 { font-size: 26px; font-weight: 600; margin: 0; }
+  h2 { font-size: 18px; font-weight: 600; margin: 12px 0 0; }
+  h3 { font-size: 15px; font-weight: 600; margin: 0 0 2px; }
+  .sub { color: var(--muted); font-size: 13px; margin: 0; }
+  .lead { margin: 0; font-size: 15px; }
+  .lead b { font-variant-numeric: tabular-nums; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px; }
+  .card .sub { margin-bottom: 8px; }
+  .kpi { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-variant-numeric: tabular-nums; }
+  .kpi + .kpi { margin-top: 4px; }
+  .kpi .name { color: var(--muted); font-size: 13px; display: flex; align-items: center; gap: 6px; }
+  .kpi .val { font-size: 22px; }
+  .unit { color: var(--muted); font-size: 12px; margin-left: 2px; }
+  .sw { width: 10px; height: 10px; border-radius: 2px; display: inline-block; flex: none; }
+  .sw.direct { background: var(--c0); } .sw.tailscale { background: var(--c1); }
+  .sw.both { background: var(--both); }
+  .sw.band { background: var(--band); opacity: .3; }
+  .legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 13px; color: var(--muted); }
+  .legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .chart { overflow-x: auto; }
+  .chart svg { display: block; width: 100%; min-width: 640px; height: auto; }
+  .chart text { fill: var(--muted); font-size: 12px; font-family: inherit; }
+  .chart .axis { stroke: var(--axis); }
+  .chart .gridl { stroke: var(--grid); }
+  .chart .s-direct { stroke: var(--c0); fill: none; stroke-width: 1.4; opacity: .9; }
+  .chart .s-tailscale { stroke: var(--c1); fill: none; stroke-width: 1.4; opacity: .9; }
+  .chart .f-direct { fill: var(--c0); } .chart text.f-direct { fill: var(--c0); }
+  .chart .f-tailscale { fill: var(--c1); } .chart text.f-tailscale { fill: var(--c1); }
+  .chart .f-both { fill: var(--both); }
+  .chart .band { fill: var(--band); opacity: .12; }
+  .chart .gap { fill: none; stroke: var(--axis); stroke-dasharray: 3 3; }
+  .chart .hov { fill: var(--fg); opacity: 0; }
+  .chart .hov:hover { opacity: .08; }
+  .chart .pt:hover { stroke: var(--fg); stroke-width: 1.5; }
+  .table-wrap { overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; font-size: 13px; font-variant-numeric: tabular-nums; }
+  th, td { padding: 6px 8px; border-bottom: 1px solid var(--line); text-align: right; white-space: nowrap; }
+  th:nth-child(-n+2), td:nth-child(-n+2) { text-align: left; }
+  th { color: var(--muted); font-weight: 600; }
+  .outage-table { width: auto; margin-top: 10px; }
+  .outage-table td:first-child { white-space: nowrap; }
+  .outage-table td:first-child .sw { vertical-align: -1px; margin-right: 4px; }
+  details { font-size: 13px; color: var(--muted); }
+  summary { cursor: pointer; color: var(--fg); }
+  footer { color: var(--muted); font-size: 12px; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>TailscaleProbe __DATE__ の通信品質</h1>
+    <p class="sub">__RANGE__ ／ 同じスマホで Direct（普通の回線）と Tailscale（自宅の Exit Node 経由）を同時に測定</p>
+  </header>
+
+  <p class="lead">__LEAD__</p>
+
+  <section>
+    <h2>__KPI_TITLE__</h2>
+    <div class="grid">__KPIS__</div>
+  </section>
+
+  <section>
+    <h2>1 日の流れ（5 分ごと）</h2>
+    <div class="legend">
+      <span><i class="sw direct"></i>Direct</span>
+      <span><i class="sw tailscale"></i>Tailscale</span>
+      <span><i class="sw band"></i>モバイル回線の時間帯（それ以外は Wi-Fi）</span>
+      <span>グラフにマウスを乗せると値が出ます</span>
+    </div>
+  </section>
+  <div class="card">
+    <h3>ping の応答時間（中央値・対数目盛）</h3>
+    <div class="chart">__CHART_RTT__</div>
+  </div>
+  <div class="card">
+    <h3>ping のロス率</h3>
+    <p class="sub">2 本が重なっていれば両方の回線に共通の原因、Tailscale だけ高ければ Tailscale 経路（自宅回線を含む）の原因</p>
+    <div class="chart">__CHART_LOSS__</div>
+  </div>
+  <div class="card">
+    <h3>ジッター（中央値・対数目盛）</h3>
+    <div class="chart">__CHART_JITTER__</div>
+  </div>
+  <div class="card">
+    <h3>通信が切れていた区間</h3>
+    <p class="sub">経路の確認（1.1.1.1 への HTTPS）が失敗してから戻るまで。2 つのアプリの切断が重なるか __JOIN_GAP__ 秒以内に続いていれば「両方」（スマホ側の回線の瞬断）、片方だけなら「Direct だけ」「Tailscale だけ」。「Tailscale だけ」は Tailscale 経路（自宅回線・Exit Node を含む）の問題です</p>
+    <div class="chart">__CHART_OUTAGE__</div>
+    <table class="outage-table">
+      <thead><tr><th>種類</th><th>回数</th><th>合計</th><th>最長</th></tr></thead>
+      <tbody>__OUTAGE_ROWS__</tbody>
+    </table>
+  </div>
+
+  <section>
+    <h2>通信速度（対数目盛）</h2>
+    <div class="legend">
+      <span><i class="sw direct"></i>Direct</span>
+      <span><i class="sw tailscale"></i>Tailscale</span>
+      <span>✕ ＝ 失敗（30 秒で終わらなかった など）</span>
+    </div>
+  </section>
+  <div class="card">
+    <h3>ダウンロード</h3>
+    <div class="chart">__CHART_DL__</div>
+  </div>
+  <div class="card">
+    <h3>アップロード</h3>
+    <div class="chart">__CHART_UL__</div>
+  </div>
+
+  <section>
+    <h2>回線ごとのまとめ</h2>
+    <div class="card table-wrap">
+      <table>
+        <thead><tr>
+          <th>回線</th><th>アプリ</th><th>時間帯</th><th>ロス率 %</th><th>ロスがあった回 %</th>
+          <th>応答 中央値 ms</th><th>応答 最小 ms</th><th>ジッター ms</th>
+          <th>DL Mbps</th><th>UL Mbps</th><th>DL 失敗</th><th>UL 失敗</th>
+        </tr></thead>
+        <tbody>__SUMMARY_ROWS__</tbody>
+      </table>
+    </div>
+  </section>
+
+  <details>
+    <summary>測り方と読み方</summary>
+    <p>ping は 1.1.1.1 へ 10 発・0.5 秒おき。ジッターは、続けて返ってきた応答時間の差の絶対値の平均です。通信速度は speed.cloudflare.com で測り、2 つのアプリで時刻をずらしています。「ロスがあった回」は、10 発のうち 1 発でも返ってこなかった回の割合です。</p>
+    <p>Tailscale の経路では、ping 1 往復が自宅回線を 2 往復分通ります（スマホ→自宅、自宅→1.1.1.1）。自宅回線にロスがあると、Tailscale 側ではそれが約 2 倍効きます。</p>
+    <p>「記録なし」は 2 つのアプリとも測定していなかった時間です。外から見た IP アドレスはこのファイルに含めていません。</p>
+  </details>
+  <footer>analysis/build_report.py で作成（csv/ の __DATE__ のファイルから）。JavaScript は使っていません。</footer>
+</main>
+</body>
+</html>

@@ -13,3 +13,10 @@
 .externalNativeBuild
 .cxx
 local.properties
+
+# 測定データと集計の出力（自宅の IP などを含むので公開しない）
+/csv/
+/analysis/20*/
+/analysis/week_*/
+/analysis/book_figures/
+__pycache__/
